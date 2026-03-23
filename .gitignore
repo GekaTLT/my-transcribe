@@ -1,9 +1,25 @@
+# Python
 __pycache__/
 *.py[cod]
 *.egg-info/
-dist/
-build/tmp/
+.venv/
+
+# Tools
 .mypy_cache/
 .ruff_cache/
+
+# Build artifacts
+dist/
+build/tmp/
 *.spec.bak
-.venv/
+
+# OS
+.DS_Store
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# Claude
+.claude/
