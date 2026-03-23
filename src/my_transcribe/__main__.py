@@ -68,8 +68,31 @@ def _is_frozen() -> bool:
     return getattr(sys, "frozen", False)
 
 
+def _check_ffmpeg_frozen() -> None:
+    """Проверяет доступность ffmpeg в frozen-сборке."""
+    from my_transcribe.ffmpeg import get_ffmpeg_path, get_ffprobe_path
+
+    ffmpeg = get_ffmpeg_path()
+    ffprobe = get_ffprobe_path()
+
+    if not shutil.which(ffmpeg) and ffmpeg in ("ffmpeg", "ffmpeg.exe"):
+        from PySide6.QtWidgets import QApplication, QMessageBox
+
+        app = QApplication.instance() or QApplication(sys.argv)
+        QMessageBox.critical(
+            None,
+            "Ошибка",
+            "ffmpeg не найден.\n\n"
+            "Установите ffmpeg и добавьте его в PATH,\n"
+            "или поместите ffmpeg.exe / ffprobe.exe рядом с приложением.",
+        )
+        sys.exit(1)
+
+
 def main() -> None:
-    if not _is_frozen():
+    if _is_frozen():
+        _check_ffmpeg_frozen()
+    else:
         _check_dependencies()
 
     from my_transcribe.app import run_app

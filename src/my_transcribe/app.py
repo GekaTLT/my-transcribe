@@ -71,6 +71,8 @@ class ModelManagerDialog(QDialog):
         self.setWindowTitle("Управление моделями")
         self.setMinimumWidth(500)
         self._downloader: ModelDownloader | None = None
+        self._downloading_model: str | None = None
+        self._card_widgets: dict[str, dict[str, QWidget]] = {}
 
         layout = QVBoxLayout(self)
         layout.setSpacing(12)
@@ -82,16 +84,6 @@ class ModelManagerDialog(QDialog):
 
         self._models_container = QVBoxLayout()
         layout.addLayout(self._models_container)
-
-        self._status_lbl = QLabel("")
-        self._status_lbl.setObjectName("subtitle")
-        self._status_lbl.setVisible(False)
-        layout.addWidget(self._status_lbl)
-
-        self._progress_bar = QProgressBar()
-        self._progress_bar.setRange(0, 100)
-        self._progress_bar.setVisible(False)
-        layout.addWidget(self._progress_bar)
 
         self._refresh()
 
@@ -108,17 +100,19 @@ class ModelManagerDialog(QDialog):
                 if widget:
                     widget.deleteLater()
 
+        self._card_widgets.clear()
         cached = get_cached_models()
         cached_names = {name for name, _, _ in cached}
 
         total_size = sum(size for _, _, size in cached)
 
-        # Показать все модели: скачанные и доступные для скачивания
         for name, desc in WHISPER_MODELS.items():
             row = QFrame()
             row.setObjectName("card")
-            row_layout = QHBoxLayout(row)
+            row_layout = QVBoxLayout(row)
             row_layout.setContentsMargins(12, 8, 12, 8)
+
+            top_row = QHBoxLayout()
 
             info = QVBoxLayout()
             info.setSpacing(2)
@@ -135,17 +129,44 @@ class ModelManagerDialog(QDialog):
                 status.setObjectName("filePath")
             info.addWidget(status)
 
-            row_layout.addLayout(info, stretch=1)
+            top_row.addLayout(info, stretch=1)
 
             if name in cached_names:
                 btn = QPushButton("Удалить")
                 btn.setObjectName("dangerBtn")
-                btn.clicked.connect(lambda _c=False, n=name: self._delete(n))
+                btn.clicked.connect(self._make_delete_handler(name))
             else:
                 btn = QPushButton("Скачать")
                 btn.setObjectName("fileBtn")
-                btn.clicked.connect(lambda _c=False, n=name: self._download(n))
-            row_layout.addWidget(btn)
+                btn.clicked.connect(self._make_download_handler(name))
+
+            cancel_btn = QPushButton("Отменить")
+            cancel_btn.setObjectName("dangerBtn")
+            cancel_btn.setVisible(False)
+            cancel_btn.clicked.connect(self._cancel_download)
+
+            top_row.addWidget(btn)
+            top_row.addWidget(cancel_btn)
+            row_layout.addLayout(top_row)
+
+            progress_bar = QProgressBar()
+            progress_bar.setRange(0, 100)
+            progress_bar.setVisible(False)
+            row_layout.addWidget(progress_bar)
+
+            progress_lbl = QLabel("")
+            progress_lbl.setObjectName("filePath")
+            progress_lbl.setVisible(False)
+            row_layout.addWidget(progress_lbl)
+
+            self._card_widgets[name] = {
+                "row": row,
+                "btn": btn,
+                "cancel_btn": cancel_btn,
+                "status": status,
+                "progress_bar": progress_bar,
+                "progress_lbl": progress_lbl,
+            }
 
             self._models_container.addWidget(row)
 
@@ -154,12 +175,32 @@ class ModelManagerDialog(QDialog):
             total_lbl.setObjectName("subtitle")
             self._models_container.addWidget(total_lbl)
 
+    def _make_download_handler(self, name: str):  # type: ignore[no-untyped-def]
+        """Создаёт обработчик для кнопки скачивания."""
+        def handler() -> None:
+            self._download(name)
+        return handler
+
+    def _make_delete_handler(self, name: str):  # type: ignore[no-untyped-def]
+        """Создаёт обработчик для кнопки удаления."""
+        def handler() -> None:
+            self._delete(name)
+        return handler
+
     def _download(self, model_name: str) -> None:
+        self._downloading_model = model_name
         self._set_buttons_enabled(False)
-        self._status_lbl.setText(f"Скачивание '{model_name}'...")
-        self._status_lbl.setVisible(True)
-        self._progress_bar.setValue(0)
-        self._progress_bar.setVisible(True)
+
+        widgets = self._card_widgets.get(model_name)
+        if widgets:
+            widgets["btn"].setVisible(False)
+            widgets["cancel_btn"].setVisible(True)
+            widgets["cancel_btn"].setEnabled(True)
+            widgets["progress_bar"].setValue(0)
+            widgets["progress_bar"].setVisible(True)
+            widgets["progress_lbl"].setText("Подготовка...")
+            widgets["progress_lbl"].setVisible(True)
+            widgets["status"].setText("Скачивание...")
 
         self._downloader = ModelDownloader(model_name)
         self._downloader.progress.connect(self._on_progress)
@@ -168,26 +209,42 @@ class ModelManagerDialog(QDialog):
         self._downloader.error.connect(self._on_download_error)
         self._downloader.start()
 
+    def _cancel_download(self) -> None:
+        if self._downloader:
+            self._downloader.cancel()
+            self._downloader.wait()
+            self._downloader = None
+        self._downloading_model = None
+        self._set_buttons_enabled(True)
+        self._refresh()
+
     def _on_progress(self, text: str) -> None:
-        self._status_lbl.setText(text)
+        widgets = self._card_widgets.get(self._downloading_model or "")
+        if widgets:
+            widgets["progress_lbl"].setText(text)
 
     def _on_download_progress(self, downloaded: int, total: int) -> None:
-        if total > 0:
+        widgets = self._card_widgets.get(self._downloading_model or "")
+        if widgets and total > 0:
             percent = int(downloaded * 100 / total)
-            self._progress_bar.setValue(percent)
-            self._status_lbl.setText(
+            widgets["progress_bar"].setValue(percent)
+            widgets["progress_lbl"].setText(
                 f"Скачивание... {_format_size(downloaded)} / {_format_size(total)} ({percent}%)"
             )
 
     def _on_download_done(self) -> None:
-        self._status_lbl.setVisible(False)
-        self._progress_bar.setVisible(False)
+        self._downloading_model = None
         self._set_buttons_enabled(True)
         self._refresh()
 
     def _on_download_error(self, msg: str) -> None:
-        self._status_lbl.setText(f"Ошибка: {msg}")
-        self._progress_bar.setVisible(False)
+        widgets = self._card_widgets.get(self._downloading_model or "")
+        if widgets:
+            widgets["progress_bar"].setVisible(False)
+            widgets["progress_lbl"].setText(f"Ошибка: {msg}")
+            widgets["btn"].setVisible(True)
+            widgets["cancel_btn"].setVisible(False)
+        self._downloading_model = None
         self._set_buttons_enabled(True)
 
     def _delete(self, model_name: str) -> None:

@@ -13,13 +13,15 @@ import time
 import whisper
 from PySide6.QtCore import QThread, Signal
 
+from my_transcribe.ffmpeg import ensure_ffmpeg_in_path, get_ffmpeg_path, get_ffprobe_path, subprocess_kwargs
+
 
 def get_media_duration(file_path: str) -> float | None:
     """Возвращает длительность медиафайла в секундах (через ffprobe)."""
     try:
         result = subprocess.run(
             [
-                "ffprobe", "-v", "quiet",
+                get_ffprobe_path(), "-v", "quiet",
                 "-print_format", "json",
                 "-show_format",
                 file_path,
@@ -27,6 +29,7 @@ def get_media_duration(file_path: str) -> float | None:
             capture_output=True,
             text=True,
             check=True,
+            **subprocess_kwargs(),
         )
         data = json.loads(result.stdout)
         return float(data["format"]["duration"])
@@ -53,14 +56,14 @@ def _extract_segment(
         tmp_path = tmp.name
 
     cmd = [
-        "ffmpeg", "-y",
+        get_ffmpeg_path(), "-y",
         "-i", file_path,
         "-ss", str(start_sec),
         "-to", str(end_sec),
         "-c", "copy",
         tmp_path,
     ]
-    subprocess.run(cmd, check=True, capture_output=True)
+    subprocess.run(cmd, check=True, capture_output=True, **subprocess_kwargs())
     return tmp_path
 
 
@@ -99,6 +102,8 @@ class TranscribeWorker(QThread):
         try:
             if self._cancelled:
                 return
+
+            ensure_ffmpeg_in_path()
 
             self.progress.emit(f"Загрузка модели '{self._model_name}'...")
             # Подстраховка: stderr может быть None в GUI-приложении

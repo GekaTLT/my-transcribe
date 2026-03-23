@@ -139,11 +139,11 @@ def get_stylesheet() -> str:
         background-color: {accent};
         color: {text_on_accent};
         border: none;
-        border-radius: 10px;
-        padding: 12px 24px;
-        font-size: 15px;
+        border-radius: 8px;
+        padding: 6px 20px;
+        font-size: 13px;
         font-weight: 600;
-        min-height: 44px;
+        min-height: 32px;
     }}
 
     QPushButton#primaryBtn:hover {{
@@ -163,11 +163,11 @@ def get_stylesheet() -> str:
         background-color: {surface_alt};
         color: {accent};
         border: 1px solid {border};
-        border-radius: 10px;
-        padding: 10px 20px;
-        font-size: 14px;
+        border-radius: 8px;
+        padding: 6px 12px;
+        font-size: 13px;
         font-weight: 500;
-        min-height: 40px;
+        min-height: 32px;
     }}
 
     QPushButton#secondaryBtn:hover {{
@@ -179,9 +179,10 @@ def get_stylesheet() -> str:
         color: {text_primary};
         border: 1px solid {border};
         border-radius: 8px;
-        padding: 8px 16px;
+        padding: 6px 12px;
         font-size: 13px;
         font-weight: 500;
+        min-height: 32px;
     }}
 
     QPushButton#fileBtn:hover {{
@@ -265,11 +266,11 @@ def get_stylesheet() -> str:
         background-color: transparent;
         color: {danger};
         border: 1px solid {danger};
-        border-radius: 10px;
-        padding: 10px 20px;
-        font-size: 14px;
-        font-weight: 600;
-        min-height: 44px;
+        border-radius: 8px;
+        padding: 6px 12px;
+        font-size: 13px;
+        font-weight: 500;
+        min-height: 32px;
     }}
 
     QPushButton#dangerBtn:hover {{

@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 WHISPER_MODELS: dict[str, str] = {
-    "tiny": "Tiny (~75 МБ, быстрая, низкое качество)",
-    "base": "Base (~140 МБ)",
     "small": "Small (~460 МБ)",
     "medium": "Medium (~1.5 ГБ, рекомендуемая)",
     "large": "Large (~3 ГБ, лучшее качество)",

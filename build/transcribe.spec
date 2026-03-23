@@ -6,6 +6,8 @@
     Windows: pyinstaller build/transcribe.spec --distpath dist --workpath build/tmp
 """
 
+import importlib.util
+import shutil
 import sys
 from pathlib import Path
 
@@ -22,11 +24,43 @@ elif sys.platform == "win32":
 else:
     icon_file = None
 
+# --- ffmpeg / ffprobe ---------------------------------------------------
+# Ищем в build/ffmpeg/, затем в PATH
+_ffmpeg_binaries: list[tuple[str, str]] = []
+_ffmpeg_dir = ROOT / "build" / "ffmpeg"
+
+if sys.platform == "win32":
+    _names = ["ffmpeg.exe", "ffprobe.exe"]
+else:
+    _names = ["ffmpeg", "ffprobe"]
+
+for _name in _names:
+    _candidate = _ffmpeg_dir / _name
+    if _candidate.exists():
+        _ffmpeg_binaries.append((str(_candidate), "ffmpeg"))
+    else:
+        _which = shutil.which(_name)
+        if _which:
+            _ffmpeg_binaries.append((_which, "ffmpeg"))
+
+if not _ffmpeg_binaries:
+    print("WARNING: ffmpeg/ffprobe не найдены — они НЕ будут включены в сборку!")
+# -------------------------------------------------------------------------
+
+# --- whisper assets (mel_filters.npz, gpt2 vocab и т.д.) ----------------
+_datas: list[tuple[str, str]] = []
+_whisper_spec = importlib.util.find_spec("whisper")
+if _whisper_spec and _whisper_spec.origin:
+    _whisper_assets = Path(_whisper_spec.origin).parent / "assets"
+    if _whisper_assets.is_dir():
+        _datas.append((str(_whisper_assets), "whisper/assets"))
+# -------------------------------------------------------------------------
+
 a = Analysis(
     [str(SRC / "my_transcribe" / "__main__.py")],
     pathex=[str(SRC)],
-    binaries=[],
-    datas=[],
+    binaries=_ffmpeg_binaries,
+    datas=_datas,
     hiddenimports=[
         "whisper",
         "whisper.model",
