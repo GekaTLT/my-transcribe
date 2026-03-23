@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -99,6 +101,9 @@ class TranscribeWorker(QThread):
                 return
 
             self.progress.emit(f"Загрузка модели '{self._model_name}'...")
+            # Подстраховка: stderr может быть None в GUI-приложении
+            if sys.stderr is None:
+                sys.stderr = io.StringIO()
             model = whisper.load_model(self._model_name)
 
             if self._cancelled:

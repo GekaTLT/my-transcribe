@@ -88,6 +88,11 @@ class ModelManagerDialog(QDialog):
         self._status_lbl.setVisible(False)
         layout.addWidget(self._status_lbl)
 
+        self._progress_bar = QProgressBar()
+        self._progress_bar.setRange(0, 100)
+        self._progress_bar.setVisible(False)
+        layout.addWidget(self._progress_bar)
+
         self._refresh()
 
         btn_close = QPushButton("Закрыть")
@@ -153,9 +158,12 @@ class ModelManagerDialog(QDialog):
         self._set_buttons_enabled(False)
         self._status_lbl.setText(f"Скачивание '{model_name}'...")
         self._status_lbl.setVisible(True)
+        self._progress_bar.setValue(0)
+        self._progress_bar.setVisible(True)
 
         self._downloader = ModelDownloader(model_name)
         self._downloader.progress.connect(self._on_progress)
+        self._downloader.download_progress.connect(self._on_download_progress)
         self._downloader.finished_ok.connect(self._on_download_done)
         self._downloader.error.connect(self._on_download_error)
         self._downloader.start()
@@ -163,13 +171,23 @@ class ModelManagerDialog(QDialog):
     def _on_progress(self, text: str) -> None:
         self._status_lbl.setText(text)
 
+    def _on_download_progress(self, downloaded: int, total: int) -> None:
+        if total > 0:
+            percent = int(downloaded * 100 / total)
+            self._progress_bar.setValue(percent)
+            self._status_lbl.setText(
+                f"Скачивание... {_format_size(downloaded)} / {_format_size(total)} ({percent}%)"
+            )
+
     def _on_download_done(self) -> None:
         self._status_lbl.setVisible(False)
+        self._progress_bar.setVisible(False)
         self._set_buttons_enabled(True)
         self._refresh()
 
     def _on_download_error(self, msg: str) -> None:
         self._status_lbl.setText(f"Ошибка: {msg}")
+        self._progress_bar.setVisible(False)
         self._set_buttons_enabled(True)
 
     def _delete(self, model_name: str) -> None:

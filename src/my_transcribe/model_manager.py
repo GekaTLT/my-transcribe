@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
+import urllib.request
 
 import whisper
 from PySide6.QtCore import QThread, Signal
@@ -55,12 +57,17 @@ class ModelDownloader(QThread):
     """Поток для скачивания модели Whisper."""
 
     progress = Signal(str)
+    download_progress = Signal(int, int)  # (downloaded_bytes, total_bytes)
     finished_ok = Signal()
     error = Signal(str)
 
     def __init__(self, model_name: str) -> None:
         super().__init__()
         self._model_name = model_name
+        self._cancelled = False
+
+    def cancel(self) -> None:
+        self._cancelled = True
 
     def run(self) -> None:
         try:
@@ -69,11 +76,54 @@ class ModelDownloader(QThread):
                 self.finished_ok.emit()
                 return
 
-            self.progress.emit(
-                f"Скачивание модели '{self._model_name}'... Это может занять несколько минут."
-            )
-            whisper.load_model(self._model_name)
+            self.progress.emit(f"Скачивание модели '{self._model_name}'...")
+            self._download_model()
+            if self._cancelled:
+                return
             self.progress.emit("Модель успешно загружена.")
             self.finished_ok.emit()
         except Exception as exc:
-            self.error.emit(f"Ошибка загрузки модели: {exc}")
+            if not self._cancelled:
+                self.error.emit(f"Ошибка загрузки модели: {exc}")
+
+    def _download_model(self) -> None:
+        # Получаем URL из whisper
+        url = whisper._MODELS.get(self._model_name)
+        if url is None:
+            raise ValueError(f"Неизвестная модель: {self._model_name}")
+
+        cache_dir = _get_cache_dir()
+        os.makedirs(cache_dir, exist_ok=True)
+        download_target = os.path.join(cache_dir, f"{self._model_name}.pt")
+        tmp_file = download_target + ".tmp"
+
+        expected_sha256 = url.split("/")[-2]
+
+        try:
+            with urllib.request.urlopen(url) as response:
+                total = int(response.headers.get("Content-Length", 0))
+                downloaded = 0
+                sha256_hash = hashlib.sha256()
+                chunk_size = 1024 * 1024  # 1 МБ
+
+                with open(tmp_file, "wb") as f:
+                    while True:
+                        if self._cancelled:
+                            return
+                        chunk = response.read(chunk_size)
+                        if not chunk:
+                            break
+                        f.write(chunk)
+                        sha256_hash.update(chunk)
+                        downloaded += len(chunk)
+                        self.download_progress.emit(downloaded, total)
+
+            if sha256_hash.hexdigest() != expected_sha256:
+                raise RuntimeError(
+                    "Контрольная сумма не совпадает. Файл повреждён, попробуйте снова."
+                )
+
+            os.replace(tmp_file, download_target)
+        finally:
+            if os.path.exists(tmp_file):
+                os.remove(tmp_file)
